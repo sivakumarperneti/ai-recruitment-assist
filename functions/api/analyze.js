@@ -85,53 +85,81 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
-async function gemini(prompt, env) {
-  const preferred = env.GEMINI_MODEL || "gemini-2.5-flash";
-  const candidates = [
-    { version: "v1beta", model: preferred },
-    { version: "v1", model: preferred },
-    { version: "v1beta", model: "gemini-2.0-flash" },
-    { version: "v1", model: "gemini-2.0-flash" },
-    { version: "v1beta", model: "gemini-flash-latest" },
-  ];
-  const timeoutMs = getTimeoutMs(env);
-  let lastStatus = 404;
+async function discoverGeminiModels(env, timeoutMs) {
+  const preferred = cleanString(env.GEMINI_MODEL, 100);
+  const defaults = [
+    preferred,
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-2.5-flash",
+  ].filter(Boolean);
 
-  for (const { version, model } of candidates) {
-    const url = `https://generativelanguage.googleapis.com/${version}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
-    const body = {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig:
-        version === "v1beta"
-          ? { responseMimeType: "application/json", temperature: 0.1 }
-          : { temperature: 0.1 },
-    };
+  try {
+    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    const res = await fetchWithTimeout(listUrl, { method: "GET" }, Math.min(timeoutMs, 6000));
+    if (res.ok) {
+      const data = await res.json();
+      const liveModels = (Array.isArray(data.models) ? data.models : [])
+        .filter(
+          (m) =>
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes("generateContent") &&
+            typeof m.name === "string" &&
+            !m.name.includes("image") &&
+            !m.name.includes("tts") &&
+            !m.name.includes("live") &&
+            !m.name.includes("embedding")
+        )
+        .map((m) => m.name.replace(/^models\//, ""));
 
-    const response = await fetchWithTimeout(
-      url,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      },
-      timeoutMs
-    );
-
-    if (response.status === 404) {
-      lastStatus = 404;
-      continue;
+      return [...new Set([...defaults, ...liveModels])].slice(0, 6);
     }
-    if (!response.ok) {
-      throw new Error(`Gemini error ${response.status}`);
-    }
-    const data = await response.json();
-    return parseModelText(data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join(""));
+  } catch {
+    // Ignore discovery failure and fall back to static list
   }
-
-  throw new Error(`Gemini error ${lastStatus}`);
+  return [...new Set(defaults)];
 }
 
-async function openai(prompt, env) {
+async function gemini(prompt, env) {
+  const totalTimeoutMs = getTimeoutMs(env);
+  const perAttemptMs = Math.max(8000, Math.min(14000, Math.floor(totalTimeoutMs / 2)));
+  const models = await discoverGeminiModels(env, totalTimeoutMs);
+  const errors = [];
+
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    try {
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+          }),
+        },
+        perAttemptMs
+      );
+
+      if (!response.ok) {
+        errors.push(`${model}: HTTP ${response.status}`);
+        continue;
+      }
+      const data = await response.json();
+      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("");
+      return { result: parseModelText(text), provider: `Gemini (${model})` };
+    } catch (err) {
+      errors.push(`${model}: ${err?.message || "failed"}`);
+    }
+  }
+
+  throw new Error(`Gemini failed (${errors.slice(0, 3).join("; ")})`);
+}
+
+async function openaiCompatible(prompt, env) {
   const timeoutMs = getTimeoutMs(env);
   const response = await fetchWithTimeout(
     env.OPENAI_API_URL || "https://api.openai.com/v1/chat/completions",
@@ -162,21 +190,21 @@ async function runAI(prompt, env) {
   const errors = [];
   if (env.GEMINI_API_KEY) {
     try {
-      return { result: await gemini(prompt, env), provider: "Gemini" };
+      return await gemini(prompt, env);
     } catch (e) {
       errors.push(e.message);
     }
   }
   if (env.OPENAI_API_KEY) {
     try {
-      return { result: await openai(prompt, env), provider: "OpenAI fallback" };
+      return { result: await openaiCompatible(prompt, env), provider: "Backup AI" };
     } catch (e) {
       errors.push(e.message);
     }
   }
   throw new Error(
     errors.length
-      ? `AI providers unavailable. ${errors.join("; ")}`
+      ? `AI providers unavailable. ${errors.join(" | ")}`
       : "No AI provider configured. Add GEMINI_API_KEY and optionally OPENAI_API_KEY as Cloudflare secrets."
   );
 }
