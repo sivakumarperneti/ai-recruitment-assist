@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Recruitment Assistant</title>
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --background: #f3f6fb;
+      --card: #ffffff;
+      --border: #dbe3ef;
+      --text: #172033;
+      --muted: #64748b;
+      --success: #15803d;
+      --warning: #a16207;
+      --danger: #b91c1c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, Arial, sans-serif;
+      background: var(--background);
+      color: var(--text);
+    }
+
+    header {
+      background: linear-gradient(135deg, #173ea5, #2563eb);
+      color: white;
+      padding: 24px 32px;
+    }
+
+    header h1 { margin: 0 0 6px; font-size: 26px; }
+    header p { margin: 0; opacity: 0.88; }
+
+    main {
+      max-width: 1180px;
+      margin: 24px auto;
+      padding: 0 18px 40px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      padding: 20px;
+    }
+
+    .full-width { grid-column: 1 / -1; }
+
+    h2 { margin: 0 0 16px; font-size: 18px; }
+
+    label {
+      display: block;
+      margin: 14px 0 7px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    textarea, input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+    }
+
+    textarea { min-height: 230px; resize: vertical; }
+
+    textarea:focus, input:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.18);
+      border-color: #60a5fa;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 16px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .primary { background: var(--primary); color: white; }
+    .primary:hover { background: var(--primary-dark); }
+    .secondary { background: #e8eef8; color: #29415e; }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: #fbfcfe;
+    }
+
+    .metric span { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+    .metric strong { font-size: 22px; }
+
+    .decision { font-size: 16px !important; }
+
+    .decision.process { color: var(--success); }
+    .decision.backup { color: var(--warning); }
+    .decision.reject { color: var(--danger); }
+
+    .skill-section {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .skill-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .skill-box h3 { margin: 0 0 10px; font-size: 14px; }
+
+    ul { margin: 0; padding-left: 18px; }
+    li { margin: 5px 0; }
+
+    .breakdown { margin-top: 16px; }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 150px 1fr 42px;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: 13px;
+    }
+
+    .bar {
+      height: 9px;
+      background: #e8edf5;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar div {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 12px;
+    }
+
+    #result { display: none; }
+
+    @media (max-width: 800px) {
+      main { grid-template-columns: 1fr; }
+      .full-width { grid-column: 1; }
+      .skill-section, .result-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI Recruitment Assistant</h1>
+    <p>Extract JD requirements and compare candidate profiles for consistent screening</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>1. Job Description</h2>
+      <label for="jd">Paste the complete JD</label>
+      <textarea id="jd" placeholder="Paste the job description here..."></textarea>
+    </section>
+
+    <section class="panel">
+      <h2>2. Candidate Profile</h2>
+      <label for="profile">Paste the profile from Naukri or LinkedIn</label>
+      <textarea id="profile" placeholder="Paste candidate summary, experience, skills and projects..."></textarea>
+    </section>
+
+    <section class="panel full-width">
+      <div class="actions">
+        <button class="primary" id="screenBtn">Screen Candidate</button>
+        <button class="secondary" id="clearBtn">Clear</button>
+      </div>
+      <p class="note">This browser demo uses local rule-based analysis. It does not send data to a server or call an AI model.</p>
+    </section>
+
+    <section class="panel full-width" id="result">
+      <h2>Screening Result</h2>
+
+      <div class="result-grid">
+        <div class="metric">
+          <span>Overall score</span>
+          <strong id="score">— / 100</strong>
+        </div>
+        <div class="metric">
+          <span>Recommendation</span>
+          <strong class="decision" id="decision">—</strong>
+        </div>
+        <div class="metric">
+          <span>Skill match</span>
+          <strong id="skillMatch">—</strong>
+        </div>
+      </div>
+
+      <div class="skill-section">
+        <div class="skill-box">
+          <h3>Must-have skills</h3>
+          <ul id="mustHave"></ul>
+        </div>
+        <div class="skill-box">
+          <h3>Good-to-have skills</h3>
+          <ul id="goodToHave"></ul>
+        </div>
+        <div class="skill-box">
+          <h3>Not mandatory / extraction only</h3>
+          <ul id="optional"></ul>
+        </div>
+      </div>
+
+      <div class="breakdown">
+        <h2>Score breakdown</h2>
+        <div id="breakdown"></div>
+      </div>
+
+      <div class="breakdown">
+        <h2>Summary</h2>
+        <div id="summary"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SKILL_PATTERNS = [
+      "javascript", "typescript", "python", "java", "c#", "c++", "sql", "nosql",
+      "react", "angular", "vue", "node.js", "express", "spring", "spring boot",
+      "html", "css", "bootstrap", "tailwind", "redux",
+      "aws", "azure", "gcp", "docker", "kubernetes", "terraform", "jenkins",
+      "git", "github", "gitlab", "ci/cd", "linux",
+      "machine learning", "artificial intelligence", "data science", "tableau", "power bi",
+      "excel", "salesforce", "sap", "jira", "confluence",
+      "communication", "leadership", "stakeholder management", "agile", "scrum"
+    ];
+
+    const stopWords = new Set([
+      "and", "or", "the", "to", "of", "in", "for", "with", "a", "an", "is", "are",
+      "we", "you", "our", "your", "will", "have", "has", "should", "must", "required",
+      "work", "working", "experience", "candidate", "job", "role", "responsibilities",
+      "ability", "knowledge", "skills", "good", "strong", "years", "year"
+    ]);
+
+    function normalize(text) {
+      return text.toLowerCase().replace(/[^a-z0-9+#./\s-]/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function splitSentences(text) {
+      return text.split(/(?:\n|[.;])/).map(s => s.trim()).filter(s => s.length > 8);
+    }
+
+    function sentenceHasRequirement(sentence, skill) {
+      return normalize(sentence).includes(skill);
+    }
+
+    function extractSkills(jd) {
+      const normalized = normalize(jd);
+      const must = [];
+      const good = [];
+      const optional = [];
+
+      SKILL_PATTERNS.forEach(skill => {
+        if (!normalized.includes(skill)) return;
+
+        const sentences = splitSentences(jd).filter(s =>
+          sentenceHasRequirement(s, skill)
+        );
+        const context = sentences.join(" ").toLowerCase();
+
+        if (/must have|mandatory|required|essential|minimum qualification|proficient in|expert in/.test(context)) {
+          must.push(skill);
+        } else if (/good to have|nice to have|preferred|plus|desirable|advantage/.test(context)) {
+          good.push(skill);
+        } else {
+          optional.push(skill);
+        }
+      });
+
+      return {
+        must: [...new Set(must)],
+        good: [...new Set(good)],
+        optional: [...new Set(optional)].filter(s => !must.includes(s) && !good.includes(s))
+      };
+    }
+
+    function extractYears(text) {
+      const matches = [...normalize(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:\+\s*)?(?:years?|yrs)/g)];
+      return matches.length ? Math.max(...matches.map(m => Number(m[1]))) : null;
+    }
+
+    function skillMatchRate(skills, profileText) {
+      const normalizedProfile = normalize(profileText);
+      if (!skills.length) return null;
+      let matched = 0;
+      skills.forEach(skill => {
+        if (normalizedProfile.includes(skill)) matched++;
+      });
+      return { matched, total: skills.length, percent: Math.round((matched / skills.length) * 100) };
+    }
+
+    function renderList(elementId, items) {
+      const element = document.getElementById(elementId);
+      element.innerHTML = "";
+
+      if (!items.length) {
+        const li = document.createElement("li");
+        li.textContent = "Not identified";
+        li.style.color = "#64748b";
+        element.appendChild(li);
+        return;
+      }
+
+      items.forEach(item => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        element.appendChild(li);
+      });
+    }
+
+    function screenCandidate() {
+      const jd = document.getElementById("jd").value.trim();
+      const profile = document.getElementById("profile").value.trim();
+
+      if (!jd || !profile) {
+        alert("Please paste both the job description and candidate profile.");
+        return;
+      }
+
+      const skills = extractSkills(jd);
+      const profileNormalized = normalize(profile);
+
+      const mustMatch = skillMatchRate(skills.must, profileNormalized);
+      const goodMatch = skillMatchRate(skills.good, profileNormalized);
+
+      const jdYears = extractYears(jd);
+      const candidateYears = extractYears(profile);
+      let experienceScore = 70;
+
+      if (jdYears !== null) {
+        if (candidateYears === null) experienceScore = 50;
+        else if (candidateYears >= jdYears) experienceScore = 100;
+        else if (candidateYears >= jdYears * 0.75) experienceScore = 70;
+        else experienceScore = 35;
+      }
+
+      const mustScore = mustMatch ? mustMatch.percent : 100;
+      const goodScore = goodMatch ? goodMatch.percent : 100;
+
+      const score = Math.round((mustScore * 0.55) + (experienceScore * 0.25) + (goodScore * 0.20));
+
+      let decision = "Reject";
+      let decisionClass = "reject";
+
+      if (mustMatch && mustMatch.percent >= 70 && score >= 70) {
+        decision = "Process for L1";
+        decisionClass = "process";
+      } else if (mustMatch && mustMatch.percent >= 40 && score >= 55) {
+        decision = "Keep as Backup";
+        decisionClass = "backup";
+      }
+
+      document.getElementById("score").textContent = `${score} / 100`;
+
+      const decisionElement = document.getElementById("decision");
+      decisionElement.textContent = decision;
+      decisionElement.className = `decision ${decisionClass}`;
+
+      if (mustMatch) {
+        document.getElementById("skillMatch").textContent = `${mustMatch.matched}/${mustMatch.total} must-have`;
+      } else {
+        document.getElementById("skillMatch").textContent = "Not identified";
+      }
+
+      renderList("mustHave", skills.must);
+      renderList("goodToHave", skills.good);
+      renderList("optional", skills.optional);
+
+      const breakdown = [
+        ["Must-have skills", mustScore, "55% weight"],
+        ["Experience", experienceScore, "25% weight"],
+        ["Good-to-have skills", goodScore, "20% weight"]
+      ];
+
+      document.getElementById("breakdown").innerHTML = breakdown.map(([name, value, weight]) => `
+        <div class="bar-row">
+          <strong>${escapeHtml(name)}</strong>
+          <div class="bar"><div style="width:${value}%"></div></div>
+          <span>${value}%</span>
+        </div>
+      `).join("");
+
+      const missingMust = mustMatch
+        ? skills.must.filter(skill => !profileNormalized.includes(skill))
+        : [];
+
+      let summary = `<p><strong>Decision rationale:</strong> `;
+      if (decision === "Process for L1") {
+        summary += `The candidate meets a strong portion of the must-have requirements`;
+      } else if (decision === "Keep as Backup") {
+        summary += `The candidate is partially aligned but should be held as a backup`;
+      } else {
+        summary += `The candidate does not sufficiently meet the core requirements`;
+      }
+
+      if (jdYears !== null) {
+        summary += candidateYears === null
+          ? ` and no clear experience duration was identified.`
+          : ` and lists approximately ${candidateYears} year(s) of experience against a JD requirement of ${jdYears} year(s).`;
+      } else {
+        summary += ".";
+      }
+
+      summary += `</p>`;
+
+      if (missingMust.length) {
+        summary += `<p><strong>Potential gaps:</strong> ${missingMust.map(escapeHtml).join(", ")}</p>`;
+      }
+
+      document.getElementById("summary").innerHTML = summary;
+      document.getElementById("result").style.display = "block";
+      document.getElementById("result").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    document.getElementById("screenBtn").addEventListener("click", screenCandidate);
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      document.getElementById("jd").value = "";
+      document.getElementById("profile").value = "";
+      document.getElementById("result").style.display = "none";
+    });
+  </script>
+</body>
+</html>
