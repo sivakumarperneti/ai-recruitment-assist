@@ -86,24 +86,49 @@ async function fetchWithTimeout(url, options, timeoutMs) {
 }
 
 async function gemini(prompt, env) {
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+  const preferred = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const candidates = [
+    { version: "v1beta", model: preferred },
+    { version: "v1", model: preferred },
+    { version: "v1beta", model: "gemini-2.0-flash" },
+    { version: "v1", model: "gemini-2.0-flash" },
+    { version: "v1beta", model: "gemini-flash-latest" },
+  ];
   const timeoutMs = getTimeoutMs(env);
-  const response = await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
-      }),
-    },
-    timeoutMs
-  );
-  if (!response.ok) throw new Error(`Gemini error ${response.status}`);
-  const data = await response.json();
-  return parseModelText(data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join(""));
+  let lastStatus = 404;
+
+  for (const { version, model } of candidates) {
+    const url = `https://generativelanguage.googleapis.com/${version}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    const body = {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig:
+        version === "v1beta"
+          ? { responseMimeType: "application/json", temperature: 0.1 }
+          : { temperature: 0.1 },
+    };
+
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      timeoutMs
+    );
+
+    if (response.status === 404) {
+      lastStatus = 404;
+      continue;
+    }
+    if (!response.ok) {
+      throw new Error(`Gemini error ${response.status}`);
+    }
+    const data = await response.json();
+    return parseModelText(data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join(""));
+  }
+
+  throw new Error(`Gemini error ${lastStatus}`);
 }
 
 async function openai(prompt, env) {
