@@ -7,3 +7,6 @@ binding = "DB"
 database_name = "talentlens-candidates"
 database_id = "9e259e99-c41c-465c-8122-481c7b890700"
 migrations_dir = "migrations"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-pro"
