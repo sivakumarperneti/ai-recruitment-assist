@@ -28,8 +28,16 @@
     <button id="evaluate" type="button">Evaluate this Naukri profile</button>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="result" class="result" hidden aria-live="polite"></section>
+
+    <section id="profileHistory" aria-labelledby="profileHistoryTitle">
+      <h2 id="profileHistoryTitle">Recent profiles for this job description</h2>
+      <p id="profileHistoryHint" class="history-hint">Paste a job description to view its recent evaluations.</p>
+      <ol id="profileHistoryList" class="profile-history-list"></ol>
+    </section>
+
     <p class="privacy">Profile text and the JD are sent to your configured TalentLens server for AI analysis. Results are decision support—review the evidence yourself.</p>
   </main>
   <script src="popup.js"></script>
+  <script src="history.js"></script>
 </body>
 </html>
