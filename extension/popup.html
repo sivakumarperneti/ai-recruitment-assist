@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TalentLens for Naukri</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="logo" aria-hidden="true">T</div>
+      <div><h1>TalentLens</h1><p>Quick profile match</p></div>
+    </header>
+
+    <label for="jd">Job description</label>
+    <textarea id="jd" rows="7" maxlength="40000" placeholder="Paste the approved job description…" required></textarea>
+
+    <details>
+      <summary>Connection settings</summary>
+      <label for="apiUrl">TalentLens API base URL</label>
+      <input id="apiUrl" type="url" placeholder="https://your-project.pages.dev" autocomplete="url">
+      <label for="token">App access token</label>
+      <input id="token" type="password" placeholder="Your APP_TOKEN" autocomplete="off">
+      <p class="hint">Use the Cloudflare Pages URL and APP_TOKEN configured for your TalentLens deployment. Stored in this browser only.</p>
+    </details>
+
+    <button id="evaluate" type="button">Evaluate this Naukri profile</button>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="result" class="result" hidden aria-live="polite"></section>
+    <p class="privacy">Profile text and the JD are sent to your configured TalentLens server for AI analysis. Results are decision support—review the evidence yourself.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

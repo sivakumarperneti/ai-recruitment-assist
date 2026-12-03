@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "TalentLens for Naukri",
+  "version": "1.0.0",
+  "description": "Compare a Naukri profile with your pasted job description using your TalentLens API.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": {
+    "default_title": "Evaluate Naukri profile with TalentLens",
+    "default_popup": "popup.html"
+  }
+}
