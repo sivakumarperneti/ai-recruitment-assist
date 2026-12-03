@@ -59,53 +59,34 @@ function parseModelText(raw) {
   return parsed;
 }
 
-async function discoverGeminiModels(env, timeoutMs) {
-  const preferred = cleanString(env.GEMINI_MODEL, 100);
-  const defaults = [
-    preferred,
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-2.5-flash",
-  ].filter(Boolean);
+function getGeminiModels(env) {
+  const primary = cleanString(env.GEMINI_MODEL, 100) || "gemini-2.5-flash";
+  const fallback = cleanString(env.GEMINI_FALLBACK_MODEL, 100);
+  return [...new Set([primary, fallback].filter(Boolean))].slice(0, 2);
+}
 
-  try {
-    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
-    const res = await fetchWithTimeout(listUrl, { method: "GET" }, Math.min(timeoutMs, 6000));
-    if (res.ok) {
-      const data = await res.json();
-      const liveModels = (Array.isArray(data.models) ? data.models : [])
-        .filter(
-          (m) =>
-            Array.isArray(m.supportedGenerationMethods) &&
-            m.supportedGenerationMethods.includes("generateContent") &&
-            typeof m.name === "string" &&
-            !m.name.includes("image") &&
-            !m.name.includes("tts") &&
-            !m.name.includes("live") &&
-            !m.name.includes("embedding")
-        )
-        .map((m) => m.name.replace(/^models\//, ""));
-
-      return [...new Set([...defaults, ...liveModels])].slice(0, 6);
-    }
-  } catch {
-    // Fall back to static list
-  }
-  return [...new Set(defaults)];
+function isRetryableGeminiStatus(status) {
+  return status === 404 || status === 429 || status >= 500;
 }
 
 async function gemini(prompt, env) {
   const totalTimeoutMs = getTimeoutMs(env);
-  const perAttemptMs = Math.max(8000, Math.min(15000, Math.floor(totalTimeoutMs / 2)));
-  const models = await discoverGeminiModels(env, totalTimeoutMs);
+  const startedAt = Date.now();
+  const models = getGeminiModels(env);
   const errors = [];
 
-  for (const model of models) {
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const remainingMs = totalTimeoutMs - (Date.now() - startedAt);
+    if (remainingMs <= 0) {
+      errors.push("Gemini request timed out");
+      break;
+    }
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    let response;
     try {
-      const response = await fetchWithTimeout(
+      response = await fetchWithTimeout(
         url,
         {
           method: "POST",
@@ -115,22 +96,26 @@ async function gemini(prompt, env) {
             generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
           }),
         },
-        perAttemptMs
+        Math.min(15000, remainingMs)
       );
-
-      if (!response.ok) {
-        errors.push(`${model}: HTTP ${response.status}`);
-        continue;
-      }
-      const data = await response.json();
-      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("");
-      return { result: parseModelText(text), provider: `Gemini (${model})` };
     } catch (err) {
-      errors.push(`${model}: ${err?.message || "failed"}`);
+      errors.push(`${model}: ${err?.message || "request failed"}`);
+      if (i === models.length - 1) break;
+      continue;
     }
+
+    if (!response.ok) {
+      errors.push(`${model}: HTTP ${response.status}`);
+      if (i === models.length - 1 || !isRetryableGeminiStatus(response.status)) break;
+      continue;
+    }
+
+    const data = await response.json();
+    const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+    return { result: parseModelText(text), provider: `Gemini (${model})` };
   }
 
-  throw new Error(`Gemini failed (${errors.slice(0, 3).join("; ")})`);
+  throw new Error(`Gemini failed (${errors.slice(0, 2).join("; ")})`);
 }
 
 async function openaiCompatible(prompt, env) {
