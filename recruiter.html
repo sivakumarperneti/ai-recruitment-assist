@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <title>TalentLens — Recruiter review</title>
+  <style>
+    :root{color-scheme:light;--bg:#f6f8fb;--surface:#fff;--text:#17212b;--muted:#667482;--line:#e2e8ee;--brand:#087e78;--brand-dark:#105b59;--soft:#eaf5f3;--bad:#a93636;--good:#16835d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-size:14px;line-height:1.55}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}.topbar{position:sticky;top:0;z-index:2;background:#ffffffed;border-bottom:1px solid var(--line);padding:13px max(20px,calc((100vw - 1200px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:800;font-size:17px;color:var(--brand-dark);text-decoration:none}.brand span{color:var(--muted);font-size:12px;font-weight:500;margin-left:8px}.wrap{max-width:1200px;margin:0 auto;padding:24px 20px 48px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}.heading h1{font-size:25px;line-height:1.2;margin:0 0 5px;letter-spacing:-.03em}.heading p,.muted{margin:0;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,.9fr);gap:16px;align-items:start}.panel{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:17px;box-shadow:0 8px 26px #1428320a}.toolbar,.filters,.row,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.toolbar{justify-content:space-between;margin-bottom:12px}.filters input,.filters select,.field input,.field select,.field textarea{border:1px solid #d5dee6;border-radius:8px;background:#fff;padding:9px 10px;min-height:38px}.filters input{flex:1;min-width:160px}.filters select{min-width:140px}.list{display:grid;gap:7px;max-height:68vh;overflow:auto}.candidate{width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:9px;padding:11px 12px}.candidate:hover,.candidate[aria-current=true]{border-color:var(--brand);background:#f5fbfa}.candidate-top{display:flex;justify-content:space-between;gap:8px}.candidate-name{font-weight:750}.subline{font-size:11px;color:var(--muted)}.badge{display:inline-flex;align-items:center;border-radius:99px;background:#f0f3f5;padding:3px 8px;font-size:10px;font-weight:750;color:#53616e;white-space:nowrap}.badge.Process,.badge.joined{background:#e8f6ef;color:#18734e}.badge.Backup{background:#fff5df;color:#8a5d0c}.badge.Reject,.badge.rejected{background:#fceeee;color:#a93636}.field{margin:11px 0}.field label{display:block;font-size:12px;font-weight:700;margin-bottom:4px}.field input,.field select,.field textarea{width:100%}.field textarea{min-height:90px;resize:vertical}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.btn{border:1px solid var(--brand);border-radius:8px;padding:8px 12px;background:var(--brand);color:white;font-weight:700}.btn:hover{background:var(--brand-dark)}.btn.secondary{background:#fff;border-color:#d5dee6;color:#34414d}.btn:disabled{opacity:.55;cursor:wait}.status{font-size:12px;color:var(--muted);min-height:18px}.status.error{color:var(--bad)}.status.success{color:var(--good)}.empty{padding:28px 14px;text-align:center;color:var(--muted)}.evidence{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.history{padding-left:18px;font-size:12px;color:var(--muted)}.notice{font-size:11px;color:var(--muted);margin:12px 0 0}.hidden{display:none!important}@media(max-width:800px){.layout{grid-template-columns:1fr}.list{max-height:45vh}.heading{display:block}.grid{grid-template-columns:1fr}.topbar{padding:12px 16px}.wrap{padding:18px 13px 36px}}
+  </style>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./">TalentLens <span>Recruiter review</span></a><div class="row"><span id="authState" class="status">Not connected</span><button class="btn secondary" id="authButton" type="button">API access</button></div></header>
+  <main class="wrap">
+    <div class="heading"><div><h1>Candidate review</h1><p>Search the pipeline, capture a human decision, and keep recruiter notes with the application.</p></div><button class="btn secondary" id="refresh" type="button">Refresh pipeline</button></div>
+    <div class="layout">
+      <section class="panel" aria-label="Candidate pipeline">
+        <div class="toolbar"><strong>Applications</strong><span id="resultCount" class="subline"></span></div>
+        <div class="filters" style="margin-bottom:12px"><input id="search" type="search" placeholder="Search name, email, role…" aria-label="Search candidates"><select id="jobFilter" aria-label="Filter by requisition"><option value="">All requisitions</option></select><select id="stageFilter" aria-label="Filter by stage"><option value="">All stages</option><option value="screened">Screened</option><option value="submitted_to_client">Submitted to client</option><option value="l1_interview">L1 interview</option><option value="l2_interview">L2 interview</option><option value="offer_stage">Offer</option><option value="joined">Joined</option><option value="backup">Backup</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></div>
+        <div id="list" class="list"><div class="empty">Connect with API access to load applications.</div></div>
+        <p class="notice">The list uses the pipeline API's current result limit. Candidate decisions are human-entered; AI scores remain advisory.</p>
+      </section>
+      <section class="panel" aria-label="Candidate details and recruiter decision">
+        <div id="detailEmpty" class="empty">Select an application to review its evidence and update recruiter fields.</div>
+        <form id="reviewForm" class="hidden">
+          <div class="toolbar"><div><strong id="candidateTitle"></strong><div id="candidateRole" class="subline"></div></div><span id="aiScore" class="badge"></span></div>
+          <div class="grid">
+            <div class="field"><label for="reviewStage">Pipeline stage</label><select id="reviewStage"><option value="sourced">Sourced</option><option value="screened">Screened</option><option value="submitted_to_client">Submitted to client</option><option value="l1_interview">L1 interview</option><option value="l2_interview">L2 interview</option><option value="offer_stage">Offer</option><option value="joined">Joined</option><option value="backup">Backup</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></div>
+            <div class="field"><label for="humanDecision">Human decision</label><select id="humanDecision"><option value="">No decision recorded</option><option value="shortlist">Shortlist</option><option value="advance">Advance</option><option value="hold">Hold</option><option value="reject">Reject</option></select></div>
+            <div class="field"><label for="scoreOverride">Human score override (0–100)</label><input id="scoreOverride" type="number" min="0" max="100" step="1" placeholder="Use AI score"></div>
+            <div class="field"><label for="rejectionReason">Rejection reason</label><input id="rejectionReason" maxlength="500" placeholder="Optional, job-related reason"></div>
+          </div>
+          <div class="field"><label for="recruiterNotes">Recruiter notes</label><textarea id="recruiterNotes" maxlength="2000" placeholder="Interview feedback, follow-up, or other job-related notes…"></textarea></div>
+          <div class="actions"><button id="saveReview" class="btn" type="submit">Save recruiter review</button><span id="saveStatus" class="status" role="status" aria-live="polite"></span></div>
+          <div id="evidence" class="evidence"></div>
+          <div id="historySection" class="evidence hidden"><strong>Stage history</strong><ol id="historyList" class="history"></ol></div>
+        </form>
+      </section>
+    </div>
+  </main>
+<script>
+  'use strict';
+  const TOKEN_KEY = 'talentlens-api-token-v1';
+  const $ = (id) => document.getElementById(id);
+  const stages = [['sourced','Sourced'],['screened','Screened'],['submitted_to_client','Submitted to client'],['l1_interview','L1 interview'],['l2_interview','L2 interview'],['offer_stage','Offer'],['joined','Joined'],['backup','Backup'],['rejected','Rejected'],['withdrawn','Withdrawn']];
+  let candidates = [];
+  let selectedId = '';
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const token = () => sessionStorage.getItem(TOKEN_KEY) || '';
+  function status(message, error = false) { $('saveStatus').textContent = message; $('saveStatus').className = `status${error ? ' error' : ' success'}`; }
+  function updateAuth() { $('authState').textContent = token() ? 'Connected' : 'Not connected'; $('authState').className = `status${token() ? ' success' : ''}`; }
+  async function api(path, options = {}) {
+    const headers = { Authorization: `Bearer ${token()}`, ...(options.body ? {'Content-Type':'application/json'} : {}) };
+    const response = await fetch(path, {...options, headers});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status}).`);
+    return data;
+  }
+  function renderList() {
+    const query = $('search').value.trim().toLocaleLowerCase();
+    const visible = candidates.filter((candidate) => !query || [candidate.name, candidate.details?.email, candidate.jobTitle, candidate.reqCode, candidate.clientName].join(' ').toLocaleLowerCase().includes(query));
+    $('resultCount').textContent = `${visible.length} shown · ${candidates.length} loaded`;
+    $('list').innerHTML = visible.length ? visible.map((candidate) => `<button type="button" class="candidate" data-id="${esc(candidate.id)}" aria-current="${candidate.id === selectedId}"><span class="candidate-top"><span class="candidate-name">${esc(candidate.name || 'Unnamed candidate')}</span><span class="badge ${esc(candidate.verdict)}">${Number(candidate.score) || 0} · ${esc(candidate.verdict || 'Not scored')}</span></span><span class="subline">${esc([candidate.reqCode, candidate.jobTitle, candidate.stage?.replaceAll('_',' ')].filter(Boolean).join(' · '))}</span><span class="subline">${esc(candidate.details?.email || '')}</span></button>`).join('') : '<div class="empty">No applications match these filters.</div>';
+    $('list').querySelectorAll('[data-id]').forEach((button) => button.addEventListener('click', () => openCandidate(button.dataset.id)));
+  }
+  async function loadCandidates() {
+    if (!token()) { $('list').innerHTML = '<div class="empty">Connect with API access to load applications.</div>'; updateAuth(); return; }
+    $('list').innerHTML = '<div class="empty">Loading applications…</div>';
+    try {
+      const params = new URLSearchParams();
+      if ($('jobFilter').value) params.set('jobId', $('jobFilter').value);
+      if ($('stageFilter').value) params.set('stage', $('stageFilter').value);
+      const data = await api(`/api/candidates${params.size ? `?${params}` : ''}`);
+      candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      renderList();
+      if (selectedId && candidates.some((candidate) => candidate.id === selectedId)) await openCandidate(selectedId, false);
+      else if (selectedId) { selectedId = ''; $('reviewForm').classList.add('hidden'); $('detailEmpty').classList.remove('hidden'); }
+    } catch (error) { $('list').innerHTML = `<div class="empty">${esc(error.message)}</div>`; }
+  }
+  async function openCandidate(id, fetchDetails = true) {
+    selectedId = id;
+    try {
+      const candidate = fetchDetails ? (await api(`/api/candidates?id=${encodeURIComponent(id)}`)).candidate : candidates.find((item) => item.id === id);
+      if (!candidate) return;
+      $('detailEmpty').classList.add('hidden'); $('reviewForm').classList.remove('hidden');
+      $('candidateTitle').textContent = candidate.name || 'Unnamed candidate';
+      $('candidateRole').textContent = [candidate.reqCode, candidate.jobTitle, candidate.clientName].filter(Boolean).join(' · ');
+      $('aiScore').textContent = `AI score ${Number(candidate.aiScore ?? candidate.score) || 0}/100`;
+      $('reviewStage').value = candidate.stage || 'screened';
+      $('humanDecision').value = candidate.humanDecision || '';
+      $('scoreOverride').value = candidate.humanScoreOverride ?? '';
+      $('rejectionReason').value = candidate.rejectionReason || '';
+      $('recruiterNotes').value = candidate.recruiterNotes || '';
+      status('');
+      const analysis = candidate.analysis || {};
+      const matched = Array.isArray(analysis.matchedMustHave) ? analysis.matchedMustHave : [];
+      const missing = Array.isArray(analysis.missingMustHave) ? analysis.missingMustHave : [];
+      $('evidence').innerHTML = `<strong>AI evidence · verify manually</strong><p>${esc(candidate.rationale || analysis.rationale || 'No assessment rationale available.')}</p>${matched.length ? `<div class="subline">Matched: ${matched.slice(0,8).map((item) => esc(typeof item === 'string' ? item : item.skill)).join(' · ')}</div>` : ''}${missing.length ? `<div class="subline">Gaps: ${missing.slice(0,8).map((item) => esc(typeof item === 'string' ? item : item.skill)).join(' · ')}</div>` : ''}`;
+      const history = Array.isArray(candidate.stageHistory) ? candidate.stageHistory : [];
+      $('historySection').classList.toggle('hidden', history.length === 0);
+      $('historyList').innerHTML = history.map((entry) => `<li>${esc(entry.changedAt || '')}: ${esc(entry.fromStage || 'New')} → ${esc(entry.toStage)}${entry.notes ? ` — ${esc(entry.notes)}` : ''}</li>`).join('');
+      renderList();
+    } catch (error) { status(error.message, true); }
+  }
+  $('authButton').addEventListener('click', () => {
+    const entered = prompt('Enter the Cloudflare app access token configured as APP_TOKEN. It is shared with the TalentLens workspace in this browser tab.');
+    if (entered !== null && entered.trim()) { sessionStorage.setItem(TOKEN_KEY, entered.trim()); updateAuth(); loadCandidates(); }
+  });
+  $('refresh').addEventListener('click', loadCandidates);
+  $('search').addEventListener('input', renderList);
+  $('jobFilter').addEventListener('change', loadCandidates);
+  $('stageFilter').addEventListener('change', loadCandidates);
+  $('reviewForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!selectedId) return;
+    const button = $('saveReview'); button.disabled = true; status('Saving recruiter review…');
+    const override = $('scoreOverride').value;
+    try {
+      await api('/api/candidates', {method:'PATCH', body:JSON.stringify({id:selectedId,stage:$('reviewStage').value,humanDecision:$('humanDecision').value,humanScoreOverride:override === '' ? null : Number(override),rejectionReason:$('rejectionReason').value,recruiterNotes:$('recruiterNotes').value})});
+      status('Recruiter review saved.'); await loadCandidates(); await openCandidate(selectedId);
+    } catch (error) { status(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  async function loadJobs() {
+    if (!token()) return;
+    try {
+      const data = await api('/api/jobs?limit=100');
+      const previous = $('jobFilter').value;
+      $('jobFilter').innerHTML = '<option value="">All requisitions</option>' + (data.jobs || []).map((job) => `<option value="${esc(job.id)}">${esc(job.reqCode ? `${job.reqCode} · ${job.title}` : job.title)}</option>`).join('');
+      if ((data.jobs || []).some((job) => job.id === previous)) $('jobFilter').value = previous;
+    } catch { /* Pipeline remains usable if job labels cannot be loaded. */ }
+  }
+  updateAuth();
+  if (token()) Promise.all([loadJobs(), loadCandidates()]);
+</script>
+</body>
+</html>
