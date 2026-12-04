@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = "talentlens-extension-settings-v1";
+const EVALUATION_CACHE_KEY = "talentlens-extension-evaluation-cache-v1";
+const MAX_CACHED_EVALUATIONS = 100;
 const MAX_PROFILE_TEXT = 60000;
 
 function setStatus(message, isError = false) {
@@ -23,6 +25,52 @@ function safeApiUrl(value) {
   }
   if (url.username || url.password || url.search || url.hash) throw new Error("The API URL must be a base URL without credentials, query, or fragment.");
   return url;
+}
+
+function normalizeForEvaluationCache(value) {
+  return String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\t ]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function evaluationCacheKey(apiOrigin, jd, resume) {
+  const identity = JSON.stringify({
+    apiOrigin,
+    jd: normalizeForEvaluationCache(jd),
+    resume: normalizeForEvaluationCache(resume),
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function getCachedEvaluation(key) {
+  try {
+    const stored = await chrome.storage.local.get(EVALUATION_CACHE_KEY);
+    const entry = stored[EVALUATION_CACHE_KEY]?.[key];
+    return entry?.data && typeof entry.data === "object" ? entry.data : null;
+  } catch {
+    // Continue with a fresh evaluation if extension storage is unavailable.
+    return null;
+  }
+}
+
+async function cacheEvaluation(key, data) {
+  try {
+    const stored = await chrome.storage.local.get(EVALUATION_CACHE_KEY);
+    const cache = stored[EVALUATION_CACHE_KEY] && typeof stored[EVALUATION_CACHE_KEY] === "object"
+      ? stored[EVALUATION_CACHE_KEY]
+      : {};
+    cache[key] = { savedAt: Date.now(), data };
+
+    const recentEntries = Object.entries(cache)
+      .sort((a, b) => Number(b[1]?.savedAt || 0) - Number(a[1]?.savedAt || 0))
+      .slice(0, MAX_CACHED_EVALUATIONS);
+    await chrome.storage.local.set({ [EVALUATION_CACHE_KEY]: Object.fromEntries(recentEntries) });
+  } catch {
+    // A storage failure should not prevent the current evaluation from being shown.
+  }
 }
 
 async function getProfileText() {
@@ -140,6 +188,17 @@ async function evaluate() {
 
   const profile = await getProfileText();
   await chrome.storage.local.set({ [SETTINGS_KEY]: { jd, apiUrl: base.origin, token } });
+
+  // Reuse the first result for identical normalized inputs. AI providers can vary
+  // their generated score between requests even when the candidate and JD are unchanged.
+  const cacheKey = await evaluationCacheKey(base.origin, jd, profile.text);
+  const cached = await getCachedEvaluation(cacheKey);
+  if (cached) {
+    renderResult(cached);
+    setStatus(`Using saved evaluation: ${profile.title}`);
+    return;
+  }
+
   const response = await fetch(`${base.origin}/api/analyze`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -147,6 +206,7 @@ async function evaluate() {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `TalentLens API returned HTTP ${response.status}.`);
+  await cacheEvaluation(cacheKey, data);
   renderResult(data);
   setStatus(`Evaluated: ${profile.title}`);
 }
