@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
   "name": "TalentLens for Naukri",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Compare a Naukri profile with your pasted job description using your TalentLens API.",
-  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel", "tabs"],
+  "host_permissions": [
+    "https://naukri.com/*",
+    "https://*.naukri.com/*"
+  ],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": {
     "service_worker": "background.js"
