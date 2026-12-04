@@ -35,6 +35,12 @@
     return "";
   }
 
+  function sameProfile(first, second) {
+    if (first.sourceUrl && second.sourceUrl) return first.sourceUrl === second.sourceUrl;
+    return !first.sourceUrl && !second.sourceUrl &&
+      String(first.name || "").trim().toLocaleLowerCase() === String(second.name || "").trim().toLocaleLowerCase();
+  }
+
   function formatDate(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
@@ -108,7 +114,10 @@
       const stored = await chrome.storage.local.get(HISTORY_KEY);
       const history = stored[HISTORY_KEY] && typeof stored[HISTORY_KEY] === "object" ? stored[HISTORY_KEY] : {};
       const entries = Array.isArray(history[key]) ? history[key] : [];
-      history[key] = [entry, ...entries].slice(0, MAX_HISTORY_PER_JD);
+      // A reopened/re-rendered side panel may observe the same result more than
+      // once. Update that profile's history row instead of adding duplicates.
+      const withoutSameProfile = entries.filter((existing) => !sameProfile(existing, entry));
+      history[key] = [entry, ...withoutSameProfile].slice(0, MAX_HISTORY_PER_JD);
       await chrome.storage.local.set({ [HISTORY_KEY]: history });
       if (await jdKey($("jd").value.trim()) === key) await renderHistory();
     });

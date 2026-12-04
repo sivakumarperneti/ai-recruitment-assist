@@ -3,10 +3,15 @@
   "name": "TalentLens for Naukri",
   "version": "1.0.0",
   "description": "Compare a Naukri profile with your pasted job description using your TalentLens API.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
   "action": {
-    "default_title": "Evaluate Naukri profile with TalentLens",
-    "default_popup": "popup.html"
+    "default_title": "Evaluate Naukri profile with TalentLens"
   }
 }
