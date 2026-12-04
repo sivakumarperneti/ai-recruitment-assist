@@ -32,23 +32,78 @@ async function getProfileText() {
   if (current.hostname !== "naukri.com" && !current.hostname.endsWith(".naukri.com")) {
     throw new Error("For privacy, this extension only reads pages on naukri.com.");
   }
-  const [{ result }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: () => {
-      // Use the browser's rendered-text implementation. A hand-written DOM walker
-      // can lose text from dynamically-rendered profile components and alter the
-      // resume wording/structure that the analyzer uses as evidence.
-      const limit = 60000;
-      const preferred = [...document.querySelectorAll("main, article, [role='main']")]
-        .map((node) => node.innerText || "")
-        .sort((a, b) => b.length - a.length)[0];
-      const text = (preferred && preferred.trim().length > 250 ? preferred : document.body?.innerText || "").trim();
-      return { title: document.title || "Naukri candidate", text: text.slice(0, limit) };
-    },
-  });
-  const profile = result?.text?.trim();
-  if (!profile || profile.length < 100) throw new Error("Could not find enough visible profile text. Open the full profile and try again.");
-  return { ...result, text: profile.slice(0, MAX_PROFILE_TEXT) };
+
+  // Naukri/Resdex can render the resume preview inside a same-origin or permitted
+  // child frame. Reading only the top document silently omitted that resume and
+  // caused the model to score a sparse profile. Collect rendered text from every
+  // accessible frame, then combine distinct frame content before sending it.
+  const extractFrameText = () => {
+    const limit = 60000;
+    const selectors = "main, article, [role='main'], [class*='profile' i], [id*='profile' i]";
+    const candidates = [];
+    const addText = (element) => {
+      if (!element || element.hidden) return;
+      const style = getComputedStyle(element);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return;
+      const text = (element.innerText || "").trim();
+      if (text.length >= 100) candidates.push(text);
+    };
+
+    addText(document.body);
+    for (const element of document.querySelectorAll(selectors)) addText(element);
+
+    // Also read visible same-origin nested frames when their contents are
+    // accessible from this document. Cross-origin access is safely ignored.
+    for (const frame of document.querySelectorAll("iframe")) {
+      const rect = frame.getBoundingClientRect();
+      const style = getComputedStyle(frame);
+      if (rect.width <= 0 || rect.height <= 0 || style.display === "none" || style.visibility === "hidden") continue;
+      try {
+        const frameDocument = frame.contentDocument;
+        if (frameDocument?.body) {
+          addText(frameDocument.body);
+          for (const element of frameDocument.querySelectorAll(selectors)) addText(element);
+        }
+      } catch { /* Cross-origin frames cannot be read from this document. */ }
+    }
+
+    const text = candidates.sort((a, b) => b.length - a.length)[0] || "";
+    return { title: document.title || "Naukri candidate", text: text.slice(0, limit) };
+  };
+
+  let frameResults;
+  try {
+    frameResults = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: extractFrameText,
+    });
+  } catch {
+    // Fall back to the top frame if Chrome cannot inject into one of the frames.
+    frameResults = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: extractFrameText,
+    });
+  }
+
+  const results = (Array.isArray(frameResults) ? frameResults : [])
+    .map((entry) => entry?.result)
+    .filter((entry) => typeof entry?.text === "string" && entry.text.trim().length >= 100)
+    .sort((a, b) => b.text.length - a.text.length);
+  const primary = results[0];
+  if (!primary) throw new Error("Could not find enough visible profile text. Open the full profile and try again.");
+
+  const combined = [];
+  const seen = new Set();
+  for (const entry of results) {
+    const text = entry.text.trim();
+    const key = text.toLocaleLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key) || combined.some((existing) => existing.toLocaleLowerCase().includes(key))) continue;
+    seen.add(key);
+    combined.push(text);
+  }
+  const profile = combined.join("\n\n").slice(0, MAX_PROFILE_TEXT).trim();
+  if (profile.length < 100) throw new Error("Could not find enough visible profile text. Open the full profile and try again.");
+  return { title: primary.title, text: profile };
 }
 
 function escapeHtml(value) {
