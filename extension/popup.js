@@ -74,17 +74,33 @@ async function cacheEvaluation(key, data) {
 }
 
 async function getProfileText() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url) throw new Error("Open a Naukri candidate profile tab first.");
-  const current = new URL(tab.url);
-  if (current.hostname !== "naukri.com" && !current.hostname.endsWith(".naukri.com")) {
+  // In a side panel, currentWindow can refer to the panel's window context instead
+  // of the browser window containing the candidate. Query the last focused window.
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  } catch {
+    // Keep a fallback for browsers that do not support lastFocusedWindow.
+  }
+  if (!tabs[0]?.id || !tabs[0]?.url) {
+    tabs = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  }
+
+  const tab = tabs.find((item) => item?.id && item?.url);
+  if (!tab) throw new Error("Open a Naukri candidate profile tab first.");
+
+  let current;
+  try {
+    current = new URL(tab.url);
+  } catch {
+    throw new Error("Open a Naukri candidate profile tab first.");
+  }
+  if (current.protocol !== "https:" || (current.hostname !== "naukri.com" && !current.hostname.endsWith(".naukri.com"))) {
     throw new Error("For privacy, this extension only reads pages on naukri.com.");
   }
 
   // Naukri/Resdex can render the resume preview inside a same-origin or permitted
-  // child frame. Reading only the top document silently omitted that resume and
-  // caused the model to score a sparse profile. Collect rendered text from every
-  // accessible frame, then combine distinct frame content before sending it.
+  // child frame. Collect rendered text from every accessible frame.
   const extractFrameText = () => {
     const limit = 60000;
     const selectors = "main, article, [role='main'], [class*='profile' i], [id*='profile' i]";
@@ -100,8 +116,6 @@ async function getProfileText() {
     addText(document.body);
     for (const element of document.querySelectorAll(selectors)) addText(element);
 
-    // Also read visible same-origin nested frames when their contents are
-    // accessible from this document. Cross-origin access is safely ignored.
     for (const frame of document.querySelectorAll("iframe")) {
       const rect = frame.getBoundingClientRect();
       const style = getComputedStyle(frame);
@@ -126,11 +140,14 @@ async function getProfileText() {
       func: extractFrameText,
     });
   } catch {
-    // Fall back to the top frame if Chrome cannot inject into one of the frames.
-    frameResults = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: extractFrameText,
-    });
+    try {
+      frameResults = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: extractFrameText,
+      });
+    } catch {
+      throw new Error("Could not access the Naukri profile tab. Reload the extension and the profile page, then try again.");
+    }
   }
 
   const results = (Array.isArray(frameResults) ? frameResults : [])
@@ -189,8 +206,6 @@ async function evaluate() {
   const profile = await getProfileText();
   await chrome.storage.local.set({ [SETTINGS_KEY]: { jd, apiUrl: base.origin, token } });
 
-  // Reuse the first result for identical normalized inputs. AI providers can vary
-  // their generated score between requests even when the candidate and JD are unchanged.
   const cacheKey = await evaluationCacheKey(base.origin, jd, profile.text);
   const cached = await getCachedEvaluation(cacheKey);
   if (cached) {
