@@ -35,60 +35,15 @@ async function getProfileText() {
   const [{ result }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: () => {
+      // Use the browser's rendered-text implementation. A hand-written DOM walker
+      // can lose text from dynamically-rendered profile components and alter the
+      // resume wording/structure that the analyzer uses as evidence.
       const limit = 60000;
-      const ignored = "script, style, noscript, template, svg, nav, footer, button, input, select, textarea, [role='navigation'], [role='menu'], [role='toolbar'], [aria-hidden='true']";
-      const blockTags = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIELDSET", "FIGURE", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "MAIN", "OL", "P", "SECTION", "TABLE", "TR", "UL"]);
-      const selector = "main, article, [role='main'], [class*='profile' i], [id*='profile' i]";
-      const seenNodes = new Set();
-      const candidates = [...document.querySelectorAll(selector)]
-        .filter((node) => {
-          if (seenNodes.has(node)) return false;
-          seenNodes.add(node);
-          return true;
-        })
-        .map((node) => ({ node, size: (node.innerText || "").trim().length }))
-        .filter(({ size }) => size >= 100)
-        .sort((a, b) => b.size - a.size)
-        .slice(0, 8)
-        .map(({ node }) => node);
-      if (document.body) candidates.push(document.body);
-
-      function extract(root) {
-        let output = "";
-        function add(value) {
-          if (output.length < limit) output += value.slice(0, limit - output.length);
-        }
-        function visit(node) {
-          if (output.length >= limit) return;
-          if (node.nodeType === Node.TEXT_NODE) {
-            add(`${node.nodeValue || ""} `);
-            return;
-          }
-          if (node.nodeType !== Node.ELEMENT_NODE) return;
-          const element = node;
-          if (element.matches(ignored) || element.hidden) return;
-          const style = getComputedStyle(element);
-          if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return;
-          const block = blockTags.has(element.tagName);
-          if (block) add("\n");
-          for (const child of element.childNodes) visit(child);
-          if (block || element.tagName === "BR") add("\n");
-        }
-        visit(root);
-        const lines = output.split(/\n+/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
-        const uniqueLines = [];
-        const seenLines = new Set();
-        for (const line of lines) {
-          const key = line.toLocaleLowerCase();
-          if (seenLines.has(key)) continue;
-          seenLines.add(key);
-          uniqueLines.push(line);
-        }
-        return uniqueLines.join("\n").slice(0, limit).trim();
-      }
-
-      const text = candidates.map(extract).sort((a, b) => b.length - a.length)[0] || "";
-      return { title: document.title || "Naukri candidate", text };
+      const preferred = [...document.querySelectorAll("main, article, [role='main']")]
+        .map((node) => node.innerText || "")
+        .sort((a, b) => b.length - a.length)[0];
+      const text = (preferred && preferred.trim().length > 250 ? preferred : document.body?.innerText || "").trim();
+      return { title: document.title || "Naukri candidate", text: text.slice(0, limit) };
     },
   });
   const profile = result?.text?.trim();
